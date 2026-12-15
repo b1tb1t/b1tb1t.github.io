@@ -101,11 +101,14 @@
                 ["#ffb000", "#ff6b35", "#ffd166", "#ef476f"]
             ];
             const characters = "01アカサタナハマヤラワ0123456789ZXCVBNM<>/{}[]#$%";
+            const paletteSteps = 12;
 
             let width = 0;
             let height = 0;
             let pixelRatio = 1;
             let fontSize = 16;
+            let tileSize = 0;
+            let glyphAtlas;
             let columns = 0;
             let drops = [];
             let speeds = [];
@@ -121,14 +124,21 @@
             function resize() {
                 width = window.innerWidth;
                 height = window.innerHeight;
-                pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+                pixelRatio = Math.min(window.devicePixelRatio || 1, width < 600 ? 1.25 : 1.5);
+                const previousFontSize = fontSize;
                 fontSize = width < 600 ? 14 : 16;
+                if (!glyphAtlas || previousFontSize !== fontSize) {
+                    buildGlyphAtlas();
+                }
 
                 canvas.width = Math.round(width * pixelRatio);
                 canvas.height = Math.round(height * pixelRatio);
                 canvas.style.width = width + "px";
                 canvas.style.height = height + "px";
                 context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+                context.imageSmoothingEnabled = false;
+                context.font = `700 ${fontSize}px monospace`;
+                context.textAlign = "center";
 
                 context.fillStyle = "#02070b";
                 context.fillRect(0, 0, width, height);
@@ -163,32 +173,57 @@
                 return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
             }
 
+            function buildGlyphAtlas() {
+                tileSize = fontSize + 4;
+                glyphAtlas = document.createElement("canvas");
+                glyphAtlas.width = characters.length * tileSize;
+                glyphAtlas.height = palettes.length * paletteSteps * tileSize;
+
+                const atlasContext = glyphAtlas.getContext("2d");
+                atlasContext.font = `700 ${fontSize}px monospace`;
+                atlasContext.textAlign = "center";
+                atlasContext.textBaseline = "alphabetic";
+
+                for (let palette = 0; palette < palettes.length; palette++) {
+                    for (let step = 0; step < paletteSteps; step++) {
+                        const row = palette * paletteSteps + step;
+                        atlasContext.fillStyle = mixColor(palettes[palette], step / (paletteSteps - 1));
+
+                        for (let character = 0; character < characters.length; character++) {
+                            const x = character * tileSize + tileSize / 2;
+                            const y = row * tileSize + tileSize - 2;
+                            atlasContext.fillText(characters[character], x, y);
+                        }
+                    }
+                }
+            }
+
             function renderFrame(now, advanceDrops) {
                 context.fillStyle = "rgba(2, 7, 11, 0.075)";
                 context.fillRect(0, 0, width, height);
-                context.font = `700 ${fontSize}px monospace`;
-                context.textAlign = "center";
-
-                const colors = palettes[paletteIndex];
 
                 for (let i = 0; i < columns; i++) {
                     const x = i * fontSize + fontSize / 2;
                     const y = Math.floor(drops[i]) * fontSize;
+                    const character = Math.floor(Math.random() * characters.length);
+                    const progress = (i / columns + now * 0.00008) % 1;
+                    const colorStep = Math.round(progress * (paletteSteps - 1));
+                    const sourceX = character * tileSize;
+                    const sourceY = (paletteIndex * paletteSteps + colorStep) * tileSize;
 
-                    if (Math.random() > 0.985) {
-                        context.shadowBlur = 18;
-                        context.shadowColor = colors[0];
-                        context.fillStyle = "#efffff";
-                    } else {
-                        const progress = (i / columns + now * 0.00008) % 1;
+                    if (Math.random() > 0.992) {
                         context.shadowBlur = 8;
-                        context.shadowColor = mixColor(colors, progress);
-                        context.fillStyle = mixColor(colors, progress);
+                        context.shadowColor = palettes[paletteIndex][0];
+                        context.fillStyle = "#efffff";
+                        context.fillText(characters[character], x, y);
+                        context.shadowBlur = 0;
+                    } else {
+                        context.drawImage(
+                            glyphAtlas,
+                            sourceX, sourceY, tileSize, tileSize,
+                            x - tileSize / 2, y - tileSize + 2, tileSize, tileSize
+                        );
                     }
-
-                    const index = Math.floor(Math.random() * characters.length);
-                    context.fillText(characters[index], x, y);
-                    context.shadowBlur = 0;
 
                     if (advanceDrops) {
                         if (y > height + fontSize && Math.random() > 0.965) {
