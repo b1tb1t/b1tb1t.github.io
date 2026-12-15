@@ -32,6 +32,7 @@
 
         #canvas {
             position: fixed;
+            z-index: 0;
             inset: 0;
             width: 100%;
             height: 100%;
@@ -73,7 +74,7 @@
 
         .controls {
             position: fixed;
-            z-index: 3;
+            z-index: 10;
             right: 18px;
             bottom: 18px;
             display: flex;
@@ -87,7 +88,7 @@
             border-radius: 4px;
             background: rgba(2, 12, 18, 0.72);
             color: #a7fff5;
-            font: 700 12px inherit;
+            font: 700 12px monospace;
             cursor: pointer;
             backdrop-filter: blur(8px);
             transition: 160ms ease;
@@ -190,10 +191,11 @@
                 speeds = new Array(nextColumns);
 
                 for (let i = 0; i < nextColumns; i++) {
-                    drops[i] = oldDrops[i] ?? -Math.random() * (height / fontSize);
+                    drops[i] = oldDrops[i] ?? Math.random() * (height / fontSize);
                     speeds[i] = oldSpeeds[i] ?? 0.45 + Math.random() * 0.75;
                 }
                 columns = nextColumns;
+                renderFrame(performance.now(), false);
             }
 
             function hexToRgb(hex) {
@@ -212,15 +214,7 @@
                 return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
             }
 
-            function draw(now) {
-                if (paused) return;
-
-                if (now - lastFrame < (reduceMotion ? 50 : 30)) {
-                    frameId = requestAnimationFrame(draw);
-                    return;
-                }
-                lastFrame = now;
-
+            function renderFrame(now, advanceDrops) {
                 context.fillStyle = "rgba(2, 7, 11, 0.075)";
                 context.fillRect(0, 0, width, height);
                 context.font = `700 ${fontSize}px monospace`;
@@ -247,13 +241,26 @@
                     context.fillText(characters[index], x, y);
                     context.shadowBlur = 0;
 
-                    if (y > height + fontSize && Math.random() > 0.965) {
-                        randomDrop(i);
-                    } else {
-                        drops[i] += speeds[i];
+                    if (advanceDrops) {
+                        if (y > height + fontSize && Math.random() > 0.965) {
+                            randomDrop(i);
+                        } else {
+                            drops[i] += speeds[i];
+                        }
                     }
                 }
+            }
 
+            function draw(now) {
+                if (paused) return;
+
+                if (now - lastFrame < (reduceMotion ? 50 : 30)) {
+                    frameId = requestAnimationFrame(draw);
+                    return;
+                }
+                lastFrame = now;
+
+                renderFrame(now, true);
                 frameId = requestAnimationFrame(draw);
             }
 
@@ -274,6 +281,7 @@
             pauseButton.addEventListener("click", togglePause);
             paletteButton.addEventListener("click", () => {
                 paletteIndex = (paletteIndex + 1) % palettes.length;
+                if (paused) renderFrame(performance.now(), false);
             });
 
             let resizeTimer;
@@ -297,7 +305,11 @@
                 pauseButton.textContent = "▶";
                 pauseButton.title = "继续动画";
                 pauseButton.setAttribute("aria-label", "继续动画");
+                for (let i = 0; i < 16; i++) {
+                    renderFrame(performance.now(), true);
+                }
             } else {
+                renderFrame(performance.now(), true);
                 frameId = requestAnimationFrame(draw);
             }
         })();
