@@ -41,37 +41,6 @@
                 #02070b;
         }
 
-        .hud {
-            position: fixed;
-            z-index: 2;
-            top: 18px;
-            left: 18px;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            height: 34px;
-            padding: 0 12px;
-            border: 1px solid rgba(94, 234, 212, 0.18);
-            border-radius: 4px;
-            background: rgba(2, 12, 18, 0.58);
-            box-shadow: 0 0 24px rgba(0, 229, 255, 0.06);
-            color: rgba(190, 255, 244, 0.82);
-            font-size: 11px;
-            letter-spacing: 0.18em;
-            pointer-events: none;
-            backdrop-filter: blur(8px);
-        }
-
-        .hud::before {
-            content: "";
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: #5ffbf1;
-            box-shadow: 0 0 12px #5ffbf1;
-            animation: pulse 1.8s ease-in-out infinite;
-        }
-
         .controls {
             position: fixed;
             z-index: 10;
@@ -82,13 +51,15 @@
         }
 
         button {
-            width: 38px;
+            min-width: 64px;
             height: 38px;
+            padding: 0 12px;
             border: 1px solid rgba(94, 234, 212, 0.22);
             border-radius: 4px;
             background: rgba(2, 12, 18, 0.72);
             color: #a7fff5;
             font: 700 12px monospace;
+            letter-spacing: 0.12em;
             cursor: pointer;
             backdrop-filter: blur(8px);
             transition: 160ms ease;
@@ -101,28 +72,10 @@
             outline: none;
         }
 
-        @keyframes pulse {
-            50% {
-                opacity: 0.35;
-                transform: scale(0.72);
-            }
-        }
-
         @media (max-width: 600px) {
-            .hud {
-                top: 12px;
-                left: 12px;
-            }
-
             .controls {
                 right: 12px;
                 bottom: 12px;
-            }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            .hud::before {
-                animation: none;
             }
         }
     </style>
@@ -130,17 +83,14 @@
 
 <body>
     <canvas id="canvas" aria-label="彩色数字雨动画"></canvas>
-    <div class="hud" aria-hidden="true">CYBER RAIN // LIVE</div>
-    <div class="controls" aria-label="动画控制">
-        <button id="pause" type="button" title="暂停动画" aria-label="暂停动画">Ⅱ</button>
-        <button id="palette" type="button" title="切换配色" aria-label="切换配色">◎</button>
+    <div class="controls">
+        <button id="palette" type="button" title="Change color palette" aria-label="Change color palette">COLOR</button>
     </div>
 
     <script>
         (() => {
             const canvas = document.getElementById("canvas");
             const context = canvas.getContext("2d", { alpha: false });
-            const pauseButton = document.getElementById("pause");
             const paletteButton = document.getElementById("palette");
             const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -160,7 +110,6 @@
             let drops = [];
             let speeds = [];
             let paletteIndex = 0;
-            let paused = false;
             let frameId = 0;
             let lastFrame = 0;
 
@@ -252,8 +201,6 @@
             }
 
             function draw(now) {
-                if (paused) return;
-
                 if (now - lastFrame < (reduceMotion ? 50 : 30)) {
                     frameId = requestAnimationFrame(draw);
                     return;
@@ -264,24 +211,8 @@
                 frameId = requestAnimationFrame(draw);
             }
 
-            function togglePause() {
-                paused = !paused;
-                pauseButton.textContent = paused ? "▶" : "Ⅱ";
-                pauseButton.title = paused ? "继续动画" : "暂停动画";
-                pauseButton.setAttribute("aria-label", paused ? "继续动画" : "暂停动画");
-
-                if (!paused) {
-                    lastFrame = 0;
-                    frameId = requestAnimationFrame(draw);
-                } else {
-                    cancelAnimationFrame(frameId);
-                }
-            }
-
-            pauseButton.addEventListener("click", togglePause);
             paletteButton.addEventListener("click", () => {
                 paletteIndex = (paletteIndex + 1) % palettes.length;
-                if (paused) renderFrame(performance.now(), false);
             });
 
             let resizeTimer;
@@ -293,7 +224,7 @@
             document.addEventListener("visibilitychange", () => {
                 if (document.hidden) {
                     cancelAnimationFrame(frameId);
-                } else if (!paused) {
+                } else {
                     lastFrame = 0;
                     frameId = requestAnimationFrame(draw);
                 }
@@ -301,17 +232,13 @@
 
             resize();
             if (reduceMotion) {
-                paused = true;
-                pauseButton.textContent = "▶";
-                pauseButton.title = "继续动画";
-                pauseButton.setAttribute("aria-label", "继续动画");
                 for (let i = 0; i < 16; i++) {
                     renderFrame(performance.now(), true);
                 }
             } else {
                 renderFrame(performance.now(), true);
-                frameId = requestAnimationFrame(draw);
             }
+            frameId = requestAnimationFrame(draw);
         })();
     </script>
 </body>
