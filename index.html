@@ -1,87 +1,307 @@
 <!doctype html>
-<html>
+<html lang="zh-CN">
 
 <head>
     <meta charset="UTF-8">
-    <title>雨一直在下</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#02070b">
+    <title>数字雨 · CYBER RAIN</title>
     <link rel="icon" href="rain.png" sizes="64x64">
     <style>
-        * {
-            padding: 0;
-            margin: 0
+        :root {
+            color-scheme: dark;
         }
 
-        html {
-            overflow: hidden
+        * {
+            box-sizing: border-box;
+            padding: 0;
+            margin: 0;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #02070b;
+        }
+
+        body {
+            font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        }
+
+        #canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            background:
+                radial-gradient(circle at 50% 120%, rgba(24, 189, 255, 0.12), transparent 45%),
+                #02070b;
+        }
+
+        .hud {
+            position: fixed;
+            z-index: 2;
+            top: 18px;
+            left: 18px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            height: 34px;
+            padding: 0 12px;
+            border: 1px solid rgba(94, 234, 212, 0.18);
+            border-radius: 4px;
+            background: rgba(2, 12, 18, 0.58);
+            box-shadow: 0 0 24px rgba(0, 229, 255, 0.06);
+            color: rgba(190, 255, 244, 0.82);
+            font-size: 11px;
+            letter-spacing: 0.18em;
+            pointer-events: none;
+            backdrop-filter: blur(8px);
+        }
+
+        .hud::before {
+            content: "";
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #5ffbf1;
+            box-shadow: 0 0 12px #5ffbf1;
+            animation: pulse 1.8s ease-in-out infinite;
+        }
+
+        .controls {
+            position: fixed;
+            z-index: 3;
+            right: 18px;
+            bottom: 18px;
+            display: flex;
+            gap: 8px;
+        }
+
+        button {
+            width: 38px;
+            height: 38px;
+            border: 1px solid rgba(94, 234, 212, 0.22);
+            border-radius: 4px;
+            background: rgba(2, 12, 18, 0.72);
+            color: #a7fff5;
+            font: 700 12px inherit;
+            cursor: pointer;
+            backdrop-filter: blur(8px);
+            transition: 160ms ease;
+        }
+
+        button:hover,
+        button:focus-visible {
+            border-color: rgba(94, 234, 212, 0.7);
+            box-shadow: 0 0 18px rgba(94, 234, 212, 0.16);
+            outline: none;
+        }
+
+        @keyframes pulse {
+            50% {
+                opacity: 0.35;
+                transform: scale(0.72);
+            }
+        }
+
+        @media (max-width: 600px) {
+            .hud {
+                top: 12px;
+                left: 12px;
+            }
+
+            .controls {
+                right: 12px;
+                bottom: 12px;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .hud::before {
+                animation: none;
+            }
         }
     </style>
 </head>
 
 <body>
-    <canvas id="canvas" style="background: #000;"></canvas>
-    <script type="text/javascript">
+    <canvas id="canvas" aria-label="彩色数字雨动画"></canvas>
+    <div class="hud" aria-hidden="true">CYBER RAIN // LIVE</div>
+    <div class="controls" aria-label="动画控制">
+        <button id="pause" type="button" title="暂停动画" aria-label="暂停动画">Ⅱ</button>
+        <button id="palette" type="button" title="切换配色" aria-label="切换配色">◎</button>
+    </div>
 
-        window.onload = function () {
-            // 获取画布对象
-            var canvas = document.getElementById("canvas");
-            // 获取画布的上下文
-            var context = canvas.getContext("2d");
-            // 获取浏览器屏幕的宽度和高度
-            var W = window.innerWidth;
-            var H = window.innerHeight;
-            // 设置canvas的宽度和高度
-            canvas.width = W;
-            canvas.height = H;
-            // 每个文字的字体大小
-            var fontSize = 16;
-            // 计算列
-            var colunms = Math.floor(W / fontSize);
-            // 记录每列文字的y轴坐标
-            var drops = [];
-            // 给每一个文字初始化一个起始点的位置
-            for (var i = 0; i < colunms; i++) {
-                drops.push(0);
+    <script>
+        (() => {
+            const canvas = document.getElementById("canvas");
+            const context = canvas.getContext("2d", { alpha: false });
+            const pauseButton = document.getElementById("pause");
+            const paletteButton = document.getElementById("palette");
+            const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+            const palettes = [
+                ["#63fff1", "#22d3ee", "#3b82f6", "#a855f7"],
+                ["#00ff9d", "#48ffca", "#7cff4d", "#b7ff00"],
+                ["#ff4fd8", "#ff5c7a", "#8b5cf6", "#38bdf8"],
+                ["#ffb000", "#ff6b35", "#ffd166", "#ef476f"]
+            ];
+            const characters = "01アカサタナハマヤラワ0123456789ZXCVBNM<>/{}[]#$%";
+
+            let width = 0;
+            let height = 0;
+            let pixelRatio = 1;
+            let fontSize = 16;
+            let columns = 0;
+            let drops = [];
+            let speeds = [];
+            let paletteIndex = 0;
+            let paused = false;
+            let frameId = 0;
+            let lastFrame = 0;
+
+            function randomDrop(index) {
+                drops[index] = -Math.random() * (height / fontSize);
+                speeds[index] = 0.45 + Math.random() * 0.75;
             }
 
-            // 运动的文字
-            var str = "javascript html5 canvas";
-            //4:fillText(str,x,y);原理就是去更改y的坐标位置
-            // 绘画的函数
-            function draw() {
-                context.fillStyle = "rgba(0,0,0,0.05)";
-                context.fillRect(0, 0, W, H);
-                // 给字体设置样式
-                context.font = "700 " + fontSize + "px  monospace";
-                // 给字体添加颜色
-                context.fillStyle = "#00cc33";//可以rgb,hsl, 标准色，十六进制颜色
-                // 写入画布中
-                for (var i = 0; i < colunms; i++) {
-                    var index = Math.floor(Math.random() * str.length);
-                    var x = i * fontSize;
-                    var y = drops[i] * fontSize;
-                    context.fillText(str[index], x, y);
-                    // 如果要改变时间，肯定就是改变每次他的起点
-                    if (y >= canvas.height && Math.random() > 0.99) {
-                        drops[i] = 0;
+            function resize() {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+                fontSize = width < 600 ? 14 : 16;
+
+                canvas.width = Math.round(width * pixelRatio);
+                canvas.height = Math.round(height * pixelRatio);
+                canvas.style.width = width + "px";
+                canvas.style.height = height + "px";
+                context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+                context.fillStyle = "#02070b";
+                context.fillRect(0, 0, width, height);
+
+                const nextColumns = Math.ceil(width / fontSize);
+                const oldDrops = drops;
+                const oldSpeeds = speeds;
+                drops = new Array(nextColumns);
+                speeds = new Array(nextColumns);
+
+                for (let i = 0; i < nextColumns; i++) {
+                    drops[i] = oldDrops[i] ?? -Math.random() * (height / fontSize);
+                    speeds[i] = oldSpeeds[i] ?? 0.45 + Math.random() * 0.75;
+                }
+                columns = nextColumns;
+            }
+
+            function hexToRgb(hex) {
+                const value = parseInt(hex.slice(1), 16);
+                return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+            }
+
+            function mixColor(colors, progress) {
+                const scaled = progress * (colors.length - 1);
+                const fromIndex = Math.floor(scaled);
+                const toIndex = Math.min(fromIndex + 1, colors.length - 1);
+                const amount = scaled - fromIndex;
+                const from = hexToRgb(colors[fromIndex]);
+                const to = hexToRgb(colors[toIndex]);
+                const rgb = from.map((channel, i) => Math.round(channel + (to[i] - channel) * amount));
+                return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+            }
+
+            function draw(now) {
+                if (paused) return;
+
+                if (now - lastFrame < (reduceMotion ? 50 : 30)) {
+                    frameId = requestAnimationFrame(draw);
+                    return;
+                }
+                lastFrame = now;
+
+                context.fillStyle = "rgba(2, 7, 11, 0.075)";
+                context.fillRect(0, 0, width, height);
+                context.font = `700 ${fontSize}px monospace`;
+                context.textAlign = "center";
+
+                const colors = palettes[paletteIndex];
+
+                for (let i = 0; i < columns; i++) {
+                    const x = i * fontSize + fontSize / 2;
+                    const y = Math.floor(drops[i]) * fontSize;
+
+                    if (Math.random() > 0.985) {
+                        context.shadowBlur = 18;
+                        context.shadowColor = colors[0];
+                        context.fillStyle = "#efffff";
+                    } else {
+                        const progress = (i / columns + now * 0.00008) % 1;
+                        context.shadowBlur = 8;
+                        context.shadowColor = mixColor(colors, progress);
+                        context.fillStyle = mixColor(colors, progress);
                     }
-                    drops[i]++;
+
+                    const index = Math.floor(Math.random() * characters.length);
+                    context.fillText(characters[index], x, y);
+                    context.shadowBlur = 0;
+
+                    if (y > height + fontSize && Math.random() > 0.965) {
+                        randomDrop(i);
+                    } else {
+                        drops[i] += speeds[i];
+                    }
+                }
+
+                frameId = requestAnimationFrame(draw);
+            }
+
+            function togglePause() {
+                paused = !paused;
+                pauseButton.textContent = paused ? "▶" : "Ⅱ";
+                pauseButton.title = paused ? "继续动画" : "暂停动画";
+                pauseButton.setAttribute("aria-label", paused ? "继续动画" : "暂停动画");
+
+                if (!paused) {
+                    lastFrame = 0;
+                    frameId = requestAnimationFrame(draw);
+                } else {
+                    cancelAnimationFrame(frameId);
                 }
             }
 
-            function randColor() {
-                var r = Math.floor(Math.random() * 256);
-                var g = Math.floor(Math.random() * 256);
-                var b = Math.floor(Math.random() * 256);
-                return "rgb(" + r + "," + g + "," + b + ")";
+            pauseButton.addEventListener("click", togglePause);
+            paletteButton.addEventListener("click", () => {
+                paletteIndex = (paletteIndex + 1) % palettes.length;
+            });
+
+            let resizeTimer;
+            window.addEventListener("resize", () => {
+                clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(resize, 100);
+            });
+
+            document.addEventListener("visibilitychange", () => {
+                if (document.hidden) {
+                    cancelAnimationFrame(frameId);
+                } else if (!paused) {
+                    lastFrame = 0;
+                    frameId = requestAnimationFrame(draw);
+                }
+            });
+
+            resize();
+            if (reduceMotion) {
+                paused = true;
+                pauseButton.textContent = "▶";
+                pauseButton.title = "继续动画";
+                pauseButton.setAttribute("aria-label", "继续动画");
+            } else {
+                frameId = requestAnimationFrame(draw);
             }
-
-            draw();
-            setInterval(draw, 30);
-        };
-
+        })();
     </script>
-
-
 </body>
 
 </html>
